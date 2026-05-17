@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyclotomie visuelle</title>
+<style>
+:root{--bg:#0e1a44;--panel:#fbfaf4;--ink:#171717;--teal:#0f5b55;--garnet:#8a1d2c;--blue:#1d4f91;--gold:#c79b2b;--muted:#667;--line:#d8d2c4}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f3f1ea;color:var(--ink)}
+header{background:var(--bg);color:white;padding:18px 24px;border-bottom:5px solid var(--gold)}
+header h1{margin:0;font-size:1.55rem;font-weight:650}header p{margin:.35rem 0 0;opacity:.9}
+main{padding:20px;max-width:1180px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:.1rem 0 1rem;font-size:1.1rem;color:var(--teal)}
+.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+.control{display:flex;flex-direction:column;gap:4px}
+label{font-weight:600;font-size:.92rem}
+input,select,button{font:inherit;border:1px solid #bbb;border-radius:8px;padding:7px 9px;background:white}
+button{background:var(--teal);color:white;border-color:var(--teal);cursor:pointer}
+button.secondary{background:white;color:var(--teal)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.note{font-size:.92rem;color:#444;line-height:1.45}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;background:white;min-width:120px;cursor:pointer;text-align:center;transition:all .15s}
+.card:hover{border-color:var(--teal);background:#f0f9f7}
+.card.active{background:#e8f4f2;border-color:var(--teal);border-width:2px}
+.cards{display:flex;flex-wrap:wrap;gap:8px}
+.result{font-size:1.05rem;line-height:1.5}
+.small{font-size:.88rem;color:#555}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.linkbar{margin-top:12px;font-size:.9rem;color:#555}
+.info{border-left:4px solid var(--blue);padding:8px 10px;background:#f5f9ff;margin:8px 0}
+svg{max-width:100%;height:auto;display:block}
+</style>
+</head><body>
+<header><h1>Cyclotomie visuelle</h1><p>Racines primitives, polynôme Φ<sub>n</sub>(X) et automorphismes ζ ↦ ζ<sup>a</sup>.</p></header>
+<main>
+<section class="panel">
+  <div class="controls">
+    <div class="control"><label for="n">n</label>
+      <input id="n" type="range" min="1" max="30" value="12">
+      <span>n = <b id="nval">12</b></span>
+    </div>
+    <div class="control"><label>&nbsp;</label>
+      <button id="reset" class="secondary">Réinitialiser σ</button>
+    </div>
+  </div>
+  <div id="info" class="result"></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Racines n-ièmes sur le cercle unité</h2>
+    <svg id="circle" viewBox="0 0 520 520"></svg>
+    <p class="note">Les <b style="color:var(--teal)">racines primitives</b> de Φ<sub>n</sub> sont en teal soutenu. Cliquer sur un automorphisme σ<sub>a</sub> ci-contre pour visualiser ζ ↦ ζ<sup>a</sup>.</p>
+  </div>
+  <div class="panel">
+    <h2>Polynôme cyclotomique Φ<sub>n</sub>(X)</h2>
+    <div id="poly" class="result mono"></div>
+    <p class="small">Degré = φ(n).</p>
+
+    <h2 style="margin-top:1rem">Automorphismes du groupe Gal(ℚ(ζ<sub>n</sub>)/ℚ)</h2>
+    <p class="small">Le groupe est isomorphe à (ℤ/nℤ)<sup>×</sup>, d'ordre φ(n).</p>
+    <div id="autos" class="cards"></div>
+    <div id="currentInfo" class="info" style="display:none"></div>
+  </div>
+</section>
+<div class="linkbar">Applet statique HTML/JS pur. Déployable tel quel sur GitHub Pages.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function gcd(a,b){while(b){[a,b]=[b,a%b]}return Math.abs(a)}
+function phi(n){let c=0;for(let i=1;i<=n;i++)if(gcd(i,n)===1)c++;return c}
+function orderMod(a,n){let x=1;for(let k=1;k<=phi(n)+1;k++){x=(x*a)%n;if(x===1)return k}return null}
+
+// Division polynomiale entiere
+function polyDiv(a,b){
+  a=a.slice();
+  let q=Array(Math.max(1,a.length-b.length+1)).fill(0);
+  let bd=b[b.length-1];
+  for(let k=a.length-b.length;k>=0;k--){
+    let c=a[b.length-1+k]/bd;
+    q[k]=c;
+    for(let j=0;j<b.length;j++)a[j+k]-=c*b[j];
+  }
+  return q.map(x=>Math.round(x));
+}
+const memo={1:[-1,1]};
+function cyclo(n){
+  if(memo[n])return memo[n];
+  let p=Array(n+1).fill(0);p[0]=-1;p[n]=1;
+  for(let d=1;d<n;d++)if(n%d===0)p=polyDiv(p,cyclo(d));
+  memo[n]=p;return p;
+}
+function polyStr(c){
+  let s=[];
+  for(let i=c.length-1;i>=0;i--){
+    let a=c[i];if(!a)continue;
+    let term;
+    if(i===0)term=String(Math.abs(a));
+    else if(i===1)term=Math.abs(a)===1?'X':Math.abs(a)+'X';
+    else term=Math.abs(a)===1?'X<sup>'+i+'</sup>':Math.abs(a)+'X<sup>'+i+'</sup>';
+    s.push((a<0?(s.length?' − ':'−'):(s.length?' + ':''))+term);
+  }
+  return s.join('')||'0';
+}
+
+let currentA=null;
+let animProgress=0;
+let animFrame=null;
+
+function drawCircle(n,a,progress){
+  let cx=260,cy=260,R=190;
+  let out=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#888" stroke-width="1"/>`;
+  out+=`<line x1="${cx-R-15}" y1="${cy}" x2="${cx+R+15}" y2="${cy}" stroke="#ccc"/>`;
+  out+=`<line x1="${cx}" y1="${cy-R-15}" x2="${cx}" y2="${cy+R+15}" stroke="#ccc"/>`;
+  out+=`<text x="${cx+R+18}" y="${cy+4}" font-size="12" fill="#888">Re</text>`;
+  out+=`<text x="${cx-4}" y="${cy-R-20}" font-size="12" fill="#888">Im</text>`;
+  // positions des n racines (sens trigo direct : anti-horaire)
+  let pos=[];
+  for(let k=0;k<n;k++){
+    let angle=2*Math.PI*k/n;
+    pos.push({x:cx+R*Math.cos(angle), y:cy-R*Math.sin(angle), k:k, prim:gcd(k,n)===1||n===1});
+  }
+  // si automorphisme actif, calculer destinations et fleches
+  if(a!==null){
+    // fleches courbes entre racine k et racine (k*a mod n)
+    for(let k=0;k<n;k++){
+      if(!pos[k].prim)continue;
+      let target=(k*a)%n;
+      if(target===k)continue;
+      let p1=pos[k],p2=pos[target];
+      // arc passant par l'interieur du cercle
+      let mx=(p1.x+p2.x)/2,my=(p1.y+p2.y)/2;
+      let dx=cx-mx,dy=cy-my;
+      let len=Math.hypot(dx,dy);
+      let curve=Math.min(40,len*0.5);
+      let qx=mx+dx*curve/len,qy=my+dy*curve/len;
+      // tete de fleche : on l'estompe selon progress
+      let opacity=Math.max(0,Math.min(1,progress));
+      out+=`<path d="M ${p1.x} ${p1.y} Q ${qx} ${qy} ${p2.x} ${p2.y}" `+
+           `fill="none" stroke="${pos[k].prim?'#8a1d2c':'#aaa'}" stroke-width="2" opacity="${0.55*opacity}"/>`;
+      // tete de fleche
+      if(opacity>0.3){
+        let t=0.92;
+        // point sur la courbe
+        let bx=(1-t)*(1-t)*p1.x+2*(1-t)*t*qx+t*t*p2.x;
+        let by=(1-t)*(1-t)*p1.y+2*(1-t)*t*qy+t*t*p2.y;
+        let dx2=p2.x-bx,dy2=p2.y-by;
+        let h=Math.hypot(dx2,dy2)||1;
+        let ux=dx2/h,uy=dy2/h;
+        let perp_x=-uy,perp_y=ux;
+        let arrow_size=8;
+        let a1x=p2.x-arrow_size*ux+arrow_size*0.5*perp_x;
+        let a1y=p2.y-arrow_size*uy+arrow_size*0.5*perp_y;
+        let a2x=p2.x-arrow_size*ux-arrow_size*0.5*perp_x;
+        let a2y=p2.y-arrow_size*uy-arrow_size*0.5*perp_y;
+        out+=`<polygon points="${p2.x},${p2.y} ${a1x},${a1y} ${a2x},${a2y}" fill="#8a1d2c" opacity="${opacity}"/>`;
+      }
+    }
+  }
+  // points
+  for(let k=0;k<n;k++){
+    let p=pos[k];
+    let r=p.prim?9:5;
+    let fill=p.prim?'#0f5b55':'#cfcfcf';
+    out+=`<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${fill}" stroke="#333" stroke-width="1.5"/>`;
+    // etiquette
+    let lx=p.x+(p.x-cx)*0.13,ly=p.y+(p.y-cy)*0.13+5;
+    out+=`<text x="${lx}" y="${ly}" font-size="13" text-anchor="middle" fill="#333">ζ<tspan font-size="10" baseline-shift="super">${k}</tspan></text>`;
+  }
+  return out;
+}
+
+function render(){
+  let n=+$('n').value;
+  $('nval').textContent=n;
+  let phin=phi(n);
+  $('info').innerHTML=
+    `φ(${n}) = <b>${phin}</b>. `+
+    `Le groupe de Galois Gal(ℚ(ζ<sub>${n}</sub>)/ℚ) est isomorphe à (ℤ/${n}ℤ)<sup>×</sup>, `+
+    `d'ordre ${phin}. Les automorphismes sont les σ<sub>a</sub> : ζ ↦ ζ<sup>a</sup> avec gcd(a, ${n}) = 1.`;
+
+  $('poly').innerHTML='Φ<sub>'+n+'</sub>(X) = '+polyStr(cyclo(n));
+
+  // automorphismes
+  let autos=[];
+  for(let a=1;a<=n;a++)if(gcd(a,n)===1)autos.push(a);
+  $('autos').innerHTML=autos.map(a=>{
+    let active=(a===currentA)?' active':'';
+    return `<div class="card${active}" data-a="${a}">σ<sub>${a}</sub><br><span class="small">ζ ↦ ζ<sup>${a}</sup></span><br><span class="small mono">ordre ${orderMod(a,n)||'∞'}</span></div>`;
+  }).join('');
+
+  document.querySelectorAll('.card[data-a]').forEach(el=>{
+    el.onclick=()=>{
+      let a=+el.dataset.a;
+      currentA=a;
+      animProgress=0;
+      if(animFrame)cancelAnimationFrame(animFrame);
+      animate();
+      render();
+    };
+  });
+
+  drawNow();
+  if(currentA!==null){
+    let ordA=orderMod(currentA,n);
+    let img=[];for(let k=0;k<n;k++)img.push((k*currentA)%n);
+    $('currentInfo').style.display='block';
+    $('currentInfo').innerHTML=
+      `<b>σ<sub>${currentA}</sub></b> envoie ζ<sup>k</sup> sur ζ<sup>${currentA}k mod ${n}</sup>. `+
+      `Ordre dans le groupe : <b>${ordA}</b>. `+
+      (ordA===phin?`<span style="color:var(--teal)"> C'est un générateur du groupe.</span>`:'');
+  }else{
+    $('currentInfo').style.display='none';
+  }
+}
+
+function drawNow(){
+  let n=+$('n').value;
+  $('circle').innerHTML=drawCircle(n,currentA,animProgress);
+}
+
+function animate(){
+  animProgress+=0.04;
+  drawNow();
+  if(animProgress<1.4){
+    animFrame=requestAnimationFrame(animate);
+  }else{
+    animProgress=1;
+    drawNow();
+  }
+}
+
+$('n').addEventListener('input',()=>{currentA=null;animProgress=0;render()});
+$('reset').onclick=()=>{currentA=null;animProgress=0;render()};
+render();
+</script>
+</body></html>
