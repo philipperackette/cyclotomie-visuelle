@@ -67,7 +67,7 @@ svg{max-width:100%;height:auto;display:block}
 const $=id=>document.getElementById(id);
 function gcd(a,b){while(b){[a,b]=[b,a%b]}return Math.abs(a)}
 function phi(n){let c=0;for(let i=1;i<=n;i++)if(gcd(i,n)===1)c++;return c}
-function orderMod(a,n){let x=1;for(let k=1;k<=phi(n)+1;k++){x=(x*a)%n;if(x===1)return k}return null}
+function orderMod(a,n){let x=1;for(let k=1;k<=phi(n)+1;k++){x=(x*a)%n;if(x===1%n)return k}return null}
 
 // Division polynomiale entiere
 function polyDiv(a,b){
